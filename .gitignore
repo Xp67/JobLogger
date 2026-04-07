@@ -1,0 +1,129 @@
+
+*.env
+.env
+data.json
+node_modules
+  # ======================================================
+  # daily-logger - .gitignore
+  # ======================================================
+
+  # =====================================================
+  # GENERAL WINDOWS/OS FILES
+  # =====================================================
+  # Windows-specific files
+  .DS_Store
+  .AppleDouble
+  .LSOverride
+  .HFSPlus
+  ._*
+
+  # macOS-specific
+  .DS_Store
+  .AppleDouble
+  .LSOverride
+  .Trashes
+  .Spotlight-V100
+  .Spotlight-V100
+  .Trashes
+
+  # Windows search index
+  Thumbs.db
+  ehthumbs.db
+
+  # =====================================================
+  # NODE.JS
+  # =====================================================
+  node_modules/
+  npm-debug.log*
+  yarn-debug.log*
+  yarn-error.log*
+  .lintcache
+  .pnp.*
+  .eslintcache
+
+  # Build outputs
+  dist/
+  build/
+  coverage/
+  lib/
+
+  # =====================================================
+  # ENVIRONMENT CONFIGURATION
+  # =====================================================
+  .env
+  .env.*
+  .env.local
+  .env.development.local
+  .env.test.local
+  .env.production.local
+  .vc.config
+  *.local
+
+  # =====================================================
+  # IDE & EDITOR
+  # =====================================================
+  .idea/
+  .vscode/settings.json
+  .vscode/tasks.json
+  .vscode/launch.json
+  .vscode/extensions.json
+
+  # =====================================================
+  # LOGS & TEMPORARY FILES
+  # =====================================================
+  logs/
+  *.log
+  *.out
+  *.tmp
+  .cache/
+  .cache/
+  node_modules/.cache/
+  npm-debug.log
+  npm-debug.log.old
+  *.log
+
+  # =====================================================
+  # TEST FILES
+  # =====================================================
+  *.test.js
+  *.test.ts
+  *.spec.js
+  *.spec.ts
+  __test__/
+  __tests__/
+  *.snapshot.js
+  *.snapshot.ts
+
+  # =====================================================
+  # LINT & SECURITY
+  # =====================================================
+  .eslintcache
+  .pnp.*
+  eslintignore
+  .eslintcache
+
+  # =====================================================
+  # DO NOT COMMIT
+  # =====================================================
+  # Sensitive files (add your own paths if needed)
+  secrets/
+  credentials/
+  .pfx
+  *.pem
+  *.key
+
+  # =====================================================
+  # DEPENDENCIES BUNDLING
+  # =====================================================
+  node_modules/
+  yarn.lock
+
+  # =====================================================
+  # TYPESCRIPT
+  # =====================================================
+  tsconfig.node.tsbuildinfo
+  *.tsbuildinfo
+
+  # =====================================================
+  # GIT
+  # =====================================================
