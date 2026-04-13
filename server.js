@@ -17,7 +17,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // ─── Data Helpers ─────────────────────────────────────────────────────────────
 function readData() {
     if (!fs.existsSync(DATA_FILE)) {
-        return { tasks: [], history: [], checklist: [], checklistCompleted: {}, groups: [], savedJobs: [], savedJobsCompleted: {}, cronJobs: [] };
+        return { tasks: [], history: [], checklist: [], checklistCompleted: {}, groups: [], savedJobs: [], savedJobsCompleted: {}, cronJobs: [], gamification: { playerName: 'Player', totalXP: 0, level: 1, dailyPoints: 0, dailyPointsMax: 200 }, todoList: [] };
     }
     const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     if (!data.history) data.history = [];
@@ -27,11 +27,45 @@ function readData() {
     if (!data.savedJobs) data.savedJobs = [];
     if (!data.savedJobsCompleted) data.savedJobsCompleted = {};
     if (!data.cronJobs) data.cronJobs = [];
+    if (!data.gamification) data.gamification = { playerName: 'Player', totalXP: 0, level: 1, dailyPoints: 0, dailyPointsMax: 200 };
+    if (!data.todoList) data.todoList = [];
     return data;
 }
 
 function writeData(data) {
     fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
+}
+
+// ─── Gamification Helpers ─────────────────────────────────────────────────────
+function calculateLevelInfo(totalXP) {
+    let level = 1;
+    let accumulated = 0;
+    let a = 13, b = 21;
+    while (accumulated + a <= totalXP) {
+        accumulated += a;
+        level++;
+        [a, b] = [b, a + b];
+    }
+    return { level, currentLevelXP: totalXP - accumulated, nextLevelXP: a, totalXP };
+}
+
+function addGamificationPoints(data, points) {
+    if (!points || points <= 0) return { leveledUp: false, dailyComplete: false };
+    const oldLevel = calculateLevelInfo(data.gamification.totalXP).level;
+    const oldDaily = data.gamification.dailyPoints;
+    data.gamification.totalXP += points;
+    data.gamification.dailyPoints += points;
+    const newInfo = calculateLevelInfo(data.gamification.totalXP);
+    data.gamification.level = newInfo.level;
+    const dailyComplete = oldDaily < data.gamification.dailyPointsMax && data.gamification.dailyPoints >= data.gamification.dailyPointsMax;
+    return { leveledUp: newInfo.level > oldLevel, newLevel: newInfo.level, dailyComplete };
+}
+
+function subtractGamificationPoints(data, points) {
+    if (!points || points <= 0) return;
+    data.gamification.totalXP = Math.max(0, data.gamification.totalXP - points);
+    data.gamification.dailyPoints = Math.max(0, data.gamification.dailyPoints - points);
+    data.gamification.level = calculateLevelInfo(data.gamification.totalXP).level;
 }
 
 function getSettings() {
@@ -73,6 +107,13 @@ function handleTaskEvent(eventType, task, data) {
             if (data.savedJobsCompleted && data.savedJobsCompleted[sourceId] > 0) {
                 data.savedJobsCompleted[sourceId] -= 1;
             }
+        }
+        // Subtract gamification points
+        subtractGamificationPoints(data, task.points || 0);
+
+        // Restore Todo logic
+        if (task.metadata && task.metadata.sourceTodoObj) {
+            data.todoList.push(task.metadata.sourceTodoObj);
         }
     }
 }
@@ -140,12 +181,19 @@ const ACTION_REGISTRY = {
         const historyEntry = {
             id: Date.now().toString(),
             date: today,
-            tasks: [...data.tasks]
+            tasks: data.tasks.map(t => { 
+                const modifiedTask = { ...t };
+                if (modifiedTask.metadata && modifiedTask.metadata.sourceTodoObj) {
+                    delete modifiedTask.metadata.sourceTodoObj;
+                }
+                return modifiedTask;
+            })
         };
         data.history.push(historyEntry);
         data.tasks = [];
         data.checklistCompleted = {};
         data.savedJobsCompleted = {};
+        data.gamification.dailyPoints = 0;
         writeData(data);
 
         console.log(`[CRON] Report inviato automaticamente per il ${today}.`);
@@ -229,15 +277,18 @@ app.get('/api/tasks', (req, res) => {
 
 app.post('/api/tasks', (req, res) => {
     const data = readData();
+    const points = Math.min(Math.max(parseInt(req.body.points) || 5, 1), 50);
     const newTask = {
         id: Date.now().toString(),
         description: req.body.description,
         time: new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }),
+        points: points,
         metadata: req.body.metadata || {}
     };
     data.tasks.push(newTask);
+    const gamResult = addGamificationPoints(data, points);
     writeData(data);
-    res.json(newTask);
+    res.json({ ...newTask, gamification: gamResult });
 });
 
 app.delete('/api/tasks/:id', (req, res) => {
@@ -330,12 +381,19 @@ app.post('/api/send-email', async (req, res) => {
         const historyEntry = {
             id: Date.now().toString(),
             date: today,
-            tasks: [...data.tasks]
+            tasks: data.tasks.map(t => { 
+                const modifiedTask = { ...t };
+                if (modifiedTask.metadata && modifiedTask.metadata.sourceTodoObj) {
+                    delete modifiedTask.metadata.sourceTodoObj;
+                }
+                return modifiedTask;
+            })
         };
         data.history.push(historyEntry);
         data.tasks = [];
         data.checklistCompleted = {};
         data.savedJobsCompleted = {};
+        data.gamification.dailyPoints = 0;
         writeData(data);
 
         res.json({ success: true, message: "Email inviata con successo e lista svuotata!", info: info.messageId });
@@ -473,7 +531,8 @@ app.post('/api/checklist', (req, res) => {
     const newItem = {
         id: Date.now().toString(),
         description: req.body.description,
-        isMultiple: req.body.isMultiple || false
+        isMultiple: req.body.isMultiple || false,
+        points: Math.min(Math.max(parseInt(req.body.points) || 5, 1), 50)
     };
     data.checklist.push(newItem);
     writeData(data);
@@ -486,6 +545,7 @@ app.put('/api/checklist/:id', (req, res) => {
     if (itemIndex !== -1) {
         if (req.body.description !== undefined) data.checklist[itemIndex].description = req.body.description;
         if (req.body.isMultiple !== undefined) data.checklist[itemIndex].isMultiple = req.body.isMultiple;
+        if (req.body.points !== undefined) data.checklist[itemIndex].points = Math.min(Math.max(parseInt(req.body.points) || 5, 1), 50);
         writeData(data);
         res.json({ success: true, item: data.checklist[itemIndex] });
     } else {
@@ -579,7 +639,8 @@ app.post('/api/saved-jobs', (req, res) => {
         id: Date.now().toString(),
         description: req.body.description,
         groupId: req.body.groupId || 'unassigned',
-        order: maxOrder + 1
+        order: maxOrder + 1,
+        points: Math.min(Math.max(parseInt(req.body.points) || 5, 1), 50)
     };
     data.savedJobs.push(newJob);
     writeData(data);
@@ -609,6 +670,9 @@ app.put('/api/saved-jobs/:id', (req, res) => {
     }
     if (req.body.groupId !== undefined) {
         data.savedJobs[idx].groupId = req.body.groupId;
+    }
+    if (req.body.points !== undefined) {
+        data.savedJobs[idx].points = Math.min(Math.max(parseInt(req.body.points) || 5, 1), 50);
     }
 
     writeData(data);
@@ -666,6 +730,40 @@ app.post('/api/saved-jobs/:id/complete', (req, res) => {
     data.savedJobsCompleted[id] += 1;
     writeData(data);
     res.json({ success: true, count: data.savedJobsCompleted[id] });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ─── GAMIFICATION ─────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+
+app.get('/api/gamification', (req, res) => {
+    const data = readData();
+    const levelInfo = calculateLevelInfo(data.gamification.totalXP);
+    res.json({
+        playerName: data.gamification.playerName,
+        totalXP: data.gamification.totalXP,
+        level: levelInfo.level,
+        currentLevelXP: levelInfo.currentLevelXP,
+        nextLevelXP: levelInfo.nextLevelXP,
+        dailyPoints: data.gamification.dailyPoints,
+        dailyPointsMax: data.gamification.dailyPointsMax
+    });
+});
+
+app.put('/api/gamification', (req, res) => {
+    const data = readData();
+    if (req.body.playerName !== undefined) data.gamification.playerName = req.body.playerName;
+    if (req.body.dailyPointsMax !== undefined) data.gamification.dailyPointsMax = Math.max(1, parseInt(req.body.dailyPointsMax) || 200);
+    writeData(data);
+    const levelInfo = calculateLevelInfo(data.gamification.totalXP);
+    res.json({
+        success: true,
+        playerName: data.gamification.playerName,
+        dailyPointsMax: data.gamification.dailyPointsMax,
+        level: levelInfo.level,
+        currentLevelXP: levelInfo.currentLevelXP,
+        nextLevelXP: levelInfo.nextLevelXP
+    });
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -740,6 +838,55 @@ app.delete('/api/cron/:id', (req, res) => {
     data.cronJobs = data.cronJobs.filter(cj => cj.id !== req.params.id);
     writeData(data);
     res.json({ success: true });
+});
+
+// ─── Todo List ────────────────────────────────────────────────────────────────
+app.get('/api/todos', (req, res) => {
+    res.json(readData().todoList);
+});
+
+app.post('/api/todos', (req, res) => {
+    const data = readData();
+    const newTodo = {
+        id: Date.now().toString(),
+        description: req.body.description,
+        points: Math.min(Math.max(parseInt(req.body.points) || 5, 1), 50)
+    };
+    data.todoList.push(newTodo);
+    writeData(data);
+    res.json(newTodo);
+});
+
+app.put('/api/todos/:id', (req, res) => {
+    const data = readData();
+    const index = data.todoList.findIndex(i => i.id === req.params.id);
+    if (index !== -1) {
+        if (req.body.description !== undefined) data.todoList[index].description = req.body.description;
+        if (req.body.points !== undefined) data.todoList[index].points = req.body.points;
+        writeData(data);
+        res.json({ success: true, todo: data.todoList[index] });
+    } else res.status(404).json({ error: "Voce non trovata" });
+});
+
+app.delete('/api/todos/:id', (req, res) => {
+    const data = readData();
+    data.todoList = data.todoList.filter(i => i.id !== req.params.id);
+    writeData(data);
+    res.json({ success: true });
+});
+
+app.post('/api/todos/:id/complete', (req, res) => {
+    const data = readData();
+    const index = data.todoList.findIndex(i => i.id === req.params.id);
+    if (index !== -1) {
+        const itemObj = data.todoList[index];
+        // Rimuove dal DB della TodoList e ritorna l'oggetto per l'operazione successiva lato Client
+        data.todoList.splice(index, 1);
+        writeData(data);
+        res.json({ success: true, todo: itemObj });
+    } else {
+        res.status(404).json({ error: "Voce non trovata" });
+    }
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════

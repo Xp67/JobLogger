@@ -101,12 +101,69 @@ document.addEventListener('DOMContentLoaded', () => {
     let addingJobToGroupId = null;
     let openGroupId = null; // which regular group is open
 
+    // Gamification DOM
+    const playerNameEl = document.getElementById('playerName');
+    const playerLevelEl = document.getElementById('playerLevel');
+    const xpBarFill = document.getElementById('xpBarFill');
+    const xpLabel = document.getElementById('xpLabel');
+    const dailyScore = document.getElementById('dailyScore');
+    const dailyBarFill = document.getElementById('dailyBarFill');
+    const dailyBarContainer = dailyBarFill ? dailyBarFill.parentElement : null;
+    const editDailyMaxBtn = document.getElementById('editDailyMaxBtn');
+    const taskPointsInput = document.getElementById('taskPointsInput');
+    const checklistPointsInput = document.getElementById('checklistPointsInput');
+    const editTaskPointsInput = document.getElementById('editTaskPointsInput');
+    const editChecklistPointsInput = document.getElementById('editChecklistPointsInput');
+    const editSavedJobPointsInput = document.getElementById('editSavedJobPointsInput');
+    const addJobToGroupPointsInput = document.getElementById('addJobToGroupPointsInput');
+    const playerNameInput = document.getElementById('playerNameInput');
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
+
+    // Checklist & Todo UI
+    const toggleChecklistBtn = document.getElementById('toggleChecklistBtn');
+    const collapseChecklistIcon = document.getElementById('collapseChecklistIcon');
+    const expandChecklistIcon = document.getElementById('expandChecklistIcon');
+    const checklistContentWrapper = document.getElementById('checklistContentWrapper');
+
+    const todoCount = document.getElementById('todoCount');
+    const toggleTodoBtn = document.getElementById('toggleTodoBtn');
+    const collapseTodoIcon = document.getElementById('collapseTodoIcon');
+    const expandTodoIcon = document.getElementById('expandTodoIcon');
+    const toggleTodoLockBtn = document.getElementById('toggleTodoLockBtn');
+    const todoLockIcon = document.getElementById('todoLockIcon');
+    const todoUnlockIcon = document.getElementById('todoUnlockIcon');
+    const todoContentWrapper = document.getElementById('todoContentWrapper');
+    const addTodoForm = document.getElementById('addTodoForm');
+    const todoInput = document.getElementById('todoInput');
+    const todoPointsInput = document.getElementById('todoPointsInput');
+    const saveTodoBtn = document.getElementById('saveTodoBtn');
+    const todoUl = document.getElementById('todoUl');
+    const todoSearchInput = document.getElementById('todoSearchInput');
+
+    const editTodoModal = document.getElementById('editTodoModal');
+    const editTodoForm = document.getElementById('editTodoForm');
+    const editTodoInput = document.getElementById('editTodoInput');
+    const editTodoPointsInput = document.getElementById('editTodoPointsInput');
+    const closeEditTodoBtn = document.getElementById('closeEditTodoBtn');
+
+    let todoData = [];
+    let editingTodoId = null;
+    let isChecklistCollapsed = false;
+    let isTodoCollapsed = false;
+    let isTodoUnlocked = false;
+
+    let gamState = { playerName: 'Player', totalXP: 0, level: 1, currentLevelXP: 0, nextLevelXP: 13, dailyPoints: 0, dailyPointsMax: 200 };
+
     const API_URL = '/api';
 
     // ─── Init ─────────────────────────────────────────────────────────────────
+    fetchGamification();
     fetchTasks();
     fetchChecklist();
+    fetchTodos();
     fetchSavedJobs();
+    resizeConfettiCanvas();
 
     // ─── Event Listeners ──────────────────────────────────────────────────────
     addBtn.addEventListener('click', addTask);
@@ -119,6 +176,43 @@ document.addEventListener('DOMContentLoaded', () => {
     settingsForm.addEventListener('submit', saveSettings);
     addEmailBtn.addEventListener('click', addEmail);
     newEmailInput.addEventListener('keypress', e => { if (e.key === 'Enter') { e.preventDefault(); addEmail(); } });
+
+    if (toggleChecklistBtn) toggleChecklistBtn.addEventListener('click', toggleChecklistCollapse);
+    if (toggleChecklistLockBtn) toggleChecklistLockBtn.addEventListener('click', toggleChecklistLock);
+    if (saveChecklistBtn) saveChecklistBtn.addEventListener('click', saveChecklistItem);
+
+    if (toggleTodoBtn) toggleTodoBtn.addEventListener('click', toggleTodoCollapse);
+    if (toggleTodoLockBtn) toggleTodoLockBtn.addEventListener('click', toggleTodoLock);
+    if (saveTodoBtn) saveTodoBtn.addEventListener('click', saveTodoItem);
+    if (todoInput) todoInput.addEventListener('keypress', e => { if (e.key === 'Enter') { e.preventDefault(); saveTodoItem(); } });
+    
+    if (closeEditTodoBtn) closeEditTodoBtn.addEventListener('click', () => editTodoModal.classList.add('hidden'));
+    if (editTodoForm) editTodoForm.addEventListener('submit', submitEditTodo);
+
+    if (todoSearchInput) {
+        const todoSection = todoSearchInput.closest('.todo-section');
+        
+        const focusTodoSection = () => {
+            if (todoSection) {
+                todoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        };
+
+        todoSearchInput.addEventListener('focus', focusTodoSection);
+
+        todoSearchInput.addEventListener('input', () => {
+            const term = todoSearchInput.value.toLowerCase();
+            const allTodos = todoUl.querySelectorAll('.checklist-item');
+            allTodos.forEach(li => {
+                const desc = li.querySelector('.checklist-desc').textContent.toLowerCase();
+                if (desc.includes(term)) {
+                    li.style.display = '';
+                } else {
+                    li.style.display = 'none';
+                }
+            });
+        });
+    }
 
     openHistoryBtn.addEventListener('click', openHistory);
     historySearchInput.addEventListener('input', () => {
@@ -230,6 +324,153 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
+    // ─── GAMIFICATION ────────────────────────────────────────────────────────
+    // ═══════════════════════════════════════════════════════════════════════════
+    function resizeConfettiCanvas() {
+        if (!confettiCanvas) return;
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfettiCanvas);
+
+    async function fetchGamification() {
+        try {
+            const res = await fetch(`${API_URL}/gamification`);
+            if (res.ok) {
+                gamState = await res.json();
+                updateGamificationUI();
+            }
+        } catch { /* silent */ }
+    }
+
+    function updateGamificationUI() {
+        if (playerNameEl) playerNameEl.textContent = gamState.playerName;
+        if (playerLevelEl) playerLevelEl.textContent = `Lv. ${gamState.level}`;
+        if (xpBarFill) {
+            const pct = gamState.nextLevelXP > 0 ? Math.min((gamState.currentLevelXP / gamState.nextLevelXP) * 100, 100) : 0;
+            xpBarFill.style.width = pct + '%';
+        }
+        if (xpLabel) xpLabel.textContent = `${gamState.currentLevelXP} / ${gamState.nextLevelXP} XP`;
+        if (dailyScore) dailyScore.textContent = `${gamState.dailyPoints} / ${gamState.dailyPointsMax}`;
+        if (dailyBarFill) {
+            const dailyPct = gamState.dailyPointsMax > 0 ? (gamState.dailyPoints / gamState.dailyPointsMax) * 100 : 0;
+            dailyBarFill.style.width = Math.min(dailyPct, 100) + '%';
+            if (dailyPct >= 100) {
+                dailyBarFill.classList.add('overflow');
+                if (dailyBarContainer) dailyBarContainer.classList.add('complete');
+            } else {
+                dailyBarFill.classList.remove('overflow');
+                if (dailyBarContainer) dailyBarContainer.classList.remove('complete');
+            }
+        }
+    }
+
+    function handleGamificationResult(gamResult) {
+        if (!gamResult) return;
+        fetchGamification();
+        if (gamResult.leveledUp) {
+            setTimeout(() => {
+                showGamToast(`🎉 Livello ${gamResult.newLevel} raggiunto!`, 'levelup');
+                launchConfetti();
+            }, 300);
+        } else if (gamResult.dailyComplete) {
+            setTimeout(() => {
+                showGamToast('⚡ Obiettivo giornaliero completato!', 'daily-complete');
+                launchConfetti();
+            }, 300);
+        }
+    }
+
+    function showGamToast(message, type) {
+        toast.textContent = message;
+        toast.className = `toast ${type}`;
+        setTimeout(() => toast.className = 'toast hidden', 4000);
+    }
+
+    if (editDailyMaxBtn) {
+        editDailyMaxBtn.addEventListener('click', async () => {
+            const newMax = prompt('Nuovo obiettivo giornaliero (punti):', gamState.dailyPointsMax);
+            if (newMax && !isNaN(newMax) && parseInt(newMax) > 0) {
+                try {
+                    await fetch(`${API_URL}/gamification`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dailyPointsMax: parseInt(newMax) }) });
+                    await fetchGamification();
+                    showToast('Obiettivo aggiornato', 'success');
+                } catch { showToast('Errore', 'error'); }
+            }
+        });
+    }
+
+    // ─── Confetti System ─────────────────────────────────────────────────────
+    let confettiParticles = [];
+    let confettiAnimId = null;
+
+    function launchConfetti() {
+        if (!confettiCtx || !confettiCanvas) return;
+        resizeConfettiCanvas();
+        const colors = ['#ffd700', '#ff8c00', '#f85149', '#a371f7', '#58a6ff', '#39d353', '#f778ba', '#ffffff'];
+        const w = confettiCanvas.width;
+        const h = confettiCanvas.height;
+
+        for (let i = 0; i < 120; i++) {
+            const fromLeft = i < 60;
+            confettiParticles.push({
+                x: fromLeft ? -10 : w + 10,
+                y: Math.random() * h * 0.6,
+                vx: (fromLeft ? 1 : -1) * (Math.random() * 8 + 4),
+                vy: -(Math.random() * 6 + 2),
+                gravity: 0.12 + Math.random() * 0.08,
+                size: Math.random() * 8 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                rotation: Math.random() * 360,
+                rotationSpeed: (Math.random() - 0.5) * 12,
+                opacity: 1,
+                decay: 0.005 + Math.random() * 0.005,
+                shape: Math.random() > 0.5 ? 'rect' : 'circle'
+            });
+        }
+
+        if (!confettiAnimId) animateConfetti();
+    }
+
+    function animateConfetti() {
+        if (!confettiCtx) return;
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+        confettiParticles = confettiParticles.filter(p => p.opacity > 0);
+
+        confettiParticles.forEach(p => {
+            p.x += p.vx;
+            p.vy += p.gravity;
+            p.y += p.vy;
+            p.vx *= 0.99;
+            p.rotation += p.rotationSpeed;
+            p.opacity -= p.decay;
+
+            confettiCtx.save();
+            confettiCtx.globalAlpha = Math.max(0, p.opacity);
+            confettiCtx.translate(p.x, p.y);
+            confettiCtx.rotate((p.rotation * Math.PI) / 180);
+            confettiCtx.fillStyle = p.color;
+
+            if (p.shape === 'rect') {
+                confettiCtx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+            } else {
+                confettiCtx.beginPath();
+                confettiCtx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+                confettiCtx.fill();
+            }
+            confettiCtx.restore();
+        });
+
+        if (confettiParticles.length > 0) {
+            confettiAnimId = requestAnimationFrame(animateConfetti);
+        } else {
+            confettiAnimId = null;
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
     // ─── TASKS ────────────────────────────────────────────────────────────────
     // ═══════════════════════════════════════════════════════════════════════════
     async function fetchTasks() {
@@ -240,19 +481,23 @@ document.addEventListener('DOMContentLoaded', () => {
     async function addTask() {
         const description = taskInput.value.trim();
         if (!description) return;
+        const points = Math.min(Math.max(parseInt(taskPointsInput.value) || 5, 1), 50);
         addBtn.disabled = true;
         try {
-            const res = await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description }) });
+            const res = await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, points }) });
             if (res.ok) {
+                const result = await res.json();
                 taskInput.value = '';
+                taskPointsInput.value = '5';
                 if (saveJobCheckbox.checked) {
-                    await fetch(`${API_URL}/saved-jobs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, groupId: 'unassigned' }) });
+                    await fetch(`${API_URL}/saved-jobs`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, groupId: 'unassigned', points }) });
                     saveJobCheckbox.checked = false;
                     fetchSavedJobs();
                 }
                 await fetchTasks();
                 taskList.scrollTop = taskList.scrollHeight;
                 showToast('Attività aggiunta', 'success');
+                handleGamificationResult(result.gamification);
             } else { throw new Error(); }
         } catch { showToast("Errore durante l'aggiunta", 'error'); }
         finally { addBtn.disabled = false; }
@@ -261,7 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function deleteTask(id) {
         try {
             const res = await fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE' });
-            if (res.ok) { fetchTasks(); fetchChecklist(); fetchSavedJobs(); showToast('Attività rimossa', 'success'); }
+            if (res.ok) { fetchTasks(); fetchChecklist(); fetchSavedJobs(); fetchGamification(); showToast('Attività rimossa', 'success'); }
         } catch { showToast('Errore durante la rimozione', 'error'); }
     }
 
@@ -272,11 +517,14 @@ document.addEventListener('DOMContentLoaded', () => {
         tasks.forEach(task => {
             const li = document.createElement('li');
             li.className = 'task-item';
-            li.innerHTML = `<div class="task-content"><span class="task-time">${task.time}</span><span class="task-desc">${task.description}</span></div><div class="task-actions"><button class="edit-btn" title="Modifica"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button><button class="delete-btn" title="Rimuovi"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button></div>`;
+            const pts = task.points || 0;
+            const ptsBadge = pts > 0 ? `<span class="task-points-badge">⭐ ${pts}</span>` : '';
+            li.innerHTML = `<div class="task-content"><span class="task-time">${task.time}</span><span class="task-desc">${ptsBadge} ${task.description}</span></div><div class="task-actions"><button class="edit-btn" title="Modifica"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg></button><button class="delete-btn" title="Rimuovi"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg></button></div>`;
             li.querySelector('.edit-btn').addEventListener('click', () => { 
                 editingTaskId = task.id; 
                 editTaskInput.value = task.description; 
                 editTaskTimeInput.value = task.time;
+                if (editTaskPointsInput) editTaskPointsInput.value = task.points || 5;
                 editTaskModal.classList.remove('hidden'); 
                 editTaskInput.focus(); 
             });
@@ -310,7 +558,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await fetch(`${API_URL}/send-email`, { method: 'POST' });
             const data = await res.json();
-            if (res.ok) { fetchTasks(); fetchChecklist(); fetchSavedJobs(); showToast('Report inviato con successo!', 'success'); }
+            if (res.ok) { fetchTasks(); fetchChecklist(); fetchSavedJobs(); fetchGamification(); showToast('Report inviato con successo!', 'success'); }
             else showToast(data.error || "Errore nell'invio del report", 'error');
         } catch { showToast('Errore di connessione al server', 'error'); }
         finally { sendEmailBtn.disabled = false; sendEmailBtn.innerHTML = '<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg> Invia Report'; }
@@ -333,6 +581,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('senderNameInput').value = s.SENDER_NAME || '';
                 emailsArray = (s.RECEIVER_EMAILS || '').split(',').map(e => e.trim()).filter(e => e.length > 0);
                 renderEmails();
+            }
+            // Load player name
+            const gamRes = await fetch(`${API_URL}/gamification`);
+            if (gamRes.ok) {
+                const g = await gamRes.json();
+                if (playerNameInput) playerNameInput.value = g.playerName || '';
             }
         } catch { showToast('Errore nel caricamento impostazioni', 'error'); }
     }
@@ -360,6 +614,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const btn = settingsForm.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Salvataggio...';
         try {
             const res = await fetch(`${API_URL}/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            // Save player name via gamification API
+            const pName = playerNameInput ? playerNameInput.value.trim() : '';
+            if (pName) {
+                await fetch(`${API_URL}/gamification`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playerName: pName }) });
+                await fetchGamification();
+            }
             if (res.ok) { showToast('Impostazioni salvate!', 'success'); settingsModal.classList.add('hidden'); } else throw new Error();
         } catch { showToast('Errore durante il salvataggio', 'error'); }
         finally { btn.disabled = false; btn.textContent = 'Salva Impostazioni'; }
@@ -428,10 +688,11 @@ document.addEventListener('DOMContentLoaded', () => {
     async function saveChecklistItem() {
         const description = checklistInput.value.trim();
         if (!description) return;
+        const points = Math.min(Math.max(parseInt(checklistPointsInput.value) || 5, 1), 50);
         saveChecklistBtn.disabled = true;
         try {
-            const res = await fetch(`${API_URL}/checklist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, isMultiple: checklistMultiple.checked }) });
-            if (res.ok) { checklistInput.value = ''; checklistMultiple.checked = false; addChecklistForm.classList.add('hidden'); await fetchChecklist(); showToast('Voce aggiunta', 'success'); }
+            const res = await fetch(`${API_URL}/checklist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, isMultiple: checklistMultiple.checked, points }) });
+            if (res.ok) { checklistInput.value = ''; checklistMultiple.checked = false; checklistPointsInput.value = '5'; addChecklistForm.classList.add('hidden'); await fetchChecklist(); showToast('Voce aggiunta', 'success'); }
         } catch { showToast("Errore durante l'aggiunta", 'error'); }
         finally { saveChecklistBtn.disabled = false; }
     }
@@ -440,9 +701,12 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         const newDesc = editChecklistInput.value.trim();
         if (!newDesc || !editingChecklistId) return;
+        const points = editChecklistPointsInput ? parseInt(editChecklistPointsInput.value) || 5 : undefined;
         const btn = editChecklistForm.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Salvataggio...';
         try {
-            const res = await fetch(`${API_URL}/checklist/${editingChecklistId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: newDesc, isMultiple: editChecklistMultiple.checked }) });
+            const body = { description: newDesc, isMultiple: editChecklistMultiple.checked };
+            if (points !== undefined) body.points = points;
+            const res = await fetch(`${API_URL}/checklist/${editingChecklistId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
             if (res.ok) { await fetchChecklist(); showToast('Voce modificata', 'success'); editChecklistModal.classList.add('hidden'); }
         } catch { showToast('Errore durante la modifica', 'error'); }
         finally { btn.disabled = false; btn.textContent = 'Salva Modifiche'; editingChecklistId = null; }
@@ -455,13 +719,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function completeChecklistItem(id, description) {
+        const item = checklistData.find(i => i.id === id);
+        const points = item ? (item.points || 5) : 5;
         try {
             const res = await fetch(`${API_URL}/checklist/${id}/complete`, { method: 'POST' });
             if (res.ok) {
-                await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, metadata: { sourceChecklistId: id } }) });
+                const taskRes = await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, points, metadata: { sourceChecklistId: id } }) });
+                const taskResult = await taskRes.json();
                 await fetchTasks(); await fetchChecklist();
                 taskList.scrollTop = taskList.scrollHeight;
                 showToast('Completato e aggiunto ai lavori!', 'success');
+                handleGamificationResult(taskResult.gamification);
             }
         } catch { showToast('Errore durante il completamento', 'error'); }
     }
@@ -478,9 +746,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const strike = !item.isMultiple && c > 0;
             li.className = `checklist-item ${strike ? 'completed' : ''}`;
             let badge = item.isMultiple && c > 0 ? `<span class="completion-badge">x${c}</span>` : '';
-            li.innerHTML = `<div class="checklist-content">${badge}<span class="checklist-desc">${item.description}</span></div><div class="task-actions">${isChecklistUnlocked ? `<button class="edit-btn" title="Modifica"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg></button><button class="delete-btn" title="Rimuovi"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` : `<button class="complete-btn" title="Completa" ${strike ? 'disabled' : ''}><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></button>`}</div>`;
+            const ptsBadge = `<span class="checklist-points-badge">⭐${item.points || 5}</span>`;
+            li.innerHTML = `<div class="checklist-content">${badge}<span class="checklist-desc">${item.description}</span></div><div class="task-actions">${ptsBadge}${isChecklistUnlocked ? `<button class="edit-btn" title="Modifica"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg></button><button class="delete-btn" title="Rimuovi"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` : `<button class="complete-btn" title="Completa" ${strike ? 'disabled' : ''}><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></button>`}</div>`;
             if (isChecklistUnlocked) {
-                li.querySelector('.edit-btn').addEventListener('click', () => { editingChecklistId = item.id; editChecklistInput.value = item.description; editChecklistMultiple.checked = !!item.isMultiple; editChecklistModal.classList.remove('hidden'); });
+                li.querySelector('.edit-btn').addEventListener('click', () => { editingChecklistId = item.id; editChecklistInput.value = item.description; editChecklistMultiple.checked = !!item.isMultiple; if (editChecklistPointsInput) editChecklistPointsInput.value = item.points || 5; editChecklistModal.classList.remove('hidden'); });
                 li.querySelector('.delete-btn').addEventListener('click', () => deleteChecklist(item.id));
             } else {
                 li.querySelector('.complete-btn').addEventListener('click', () => completeChecklistItem(item.id, item.description));
@@ -559,6 +828,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isSavedJobsUnlocked) el.draggable = true;
         const c = savedJobsCompletedData[job.id] || 0;
         const badge = c > 0 ? `<span class="completion-badge">x${c}</span>` : '';
+        const ptsBadge = `<span class="sj-points-badge">⭐${job.points || 5}</span>`;
         
         let dragHandle = '';
         if (isSavedJobsUnlocked) {
@@ -569,12 +839,12 @@ document.addEventListener('DOMContentLoaded', () => {
             `${gId === 'unassigned' ? `<button class="sj-move-btn edit-btn" title="Sposta"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg></button>` : ''}<button class="edit-btn" title="Modifica"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg></button><button class="delete-btn" title="Elimina"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` 
             : `<button class="complete-btn sj-complete-btn" title="Completa"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></button>`;
 
-        el.innerHTML = `<div class="sj-item-content">${dragHandle}${badge}<span class="sj-item-desc">${job.description}</span></div><div class="task-actions">${actionsHtml}</div>`;
+        el.innerHTML = `<div class="sj-item-content">${dragHandle}${badge}<span class="sj-item-desc">${job.description}</span></div><div class="task-actions">${ptsBadge}${actionsHtml}</div>`;
         
         if (isSavedJobsUnlocked) {
             const moveBtn = el.querySelector('.sj-move-btn');
             if (moveBtn) moveBtn.addEventListener('click', () => openMoveModal(job));
-            el.querySelector('.edit-btn').addEventListener('click', () => { editingSavedJobId = job.id; editSavedJobInput.value = job.description; editSavedJobModal.classList.remove('hidden'); });
+            el.querySelector('.edit-btn').addEventListener('click', () => { editingSavedJobId = job.id; editSavedJobInput.value = job.description; if (editSavedJobPointsInput) editSavedJobPointsInput.value = job.points || 5; editSavedJobModal.classList.remove('hidden'); });
             el.querySelector('.delete-btn').addEventListener('click', () => deleteSavedJob(job.id));
         } else {
             el.querySelector('.sj-complete-btn').addEventListener('click', () => completeSavedJob(job.id, job.description));
@@ -621,13 +891,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function completeSavedJob(id, description) {
+        const job = savedJobsData.find(j => j.id === id);
+        const points = job ? (job.points || 5) : 5;
         try {
             const res = await fetch(`${API_URL}/saved-jobs/${id}/complete`, { method: 'POST' });
             if (res.ok) {
-                await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, metadata: { sourceSavedJobId: id } }) });
+                const taskRes = await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, points, metadata: { sourceSavedJobId: id } }) });
+                const taskResult = await taskRes.json();
                 await fetchTasks(); await fetchSavedJobs();
                 taskList.scrollTop = taskList.scrollHeight;
                 showToast('Lavoro completato e aggiunto!', 'success');
+                handleGamificationResult(taskResult.gamification);
             }
         } catch { showToast('Errore', 'error'); }
     }
@@ -661,9 +935,12 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         const desc = editSavedJobInput.value.trim();
         if (!desc || !editingSavedJobId) return;
+        const points = editSavedJobPointsInput ? parseInt(editSavedJobPointsInput.value) || 5 : undefined;
         const btn = editSavedJobForm.querySelector('button[type="submit"]'); btn.disabled = true;
         try {
-            await fetch(`${API_URL}/saved-jobs/${editingSavedJobId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: desc }) });
+            const body = { description: desc };
+            if (points !== undefined) body.points = points;
+            await fetch(`${API_URL}/saved-jobs/${editingSavedJobId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
             await fetchSavedJobs(); await fetchTasks(); showToast('Modificato (task di oggi aggiornati)', 'success'); editSavedJobModal.classList.add('hidden');
         } catch { showToast('Errore', 'error'); }
         finally { btn.disabled = false; editingSavedJobId = null; }
@@ -673,18 +950,20 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         const desc = addJobToGroupInput.value.trim();
         if (!desc || !addingJobToGroupId) return;
+        const points = addJobToGroupPointsInput ? parseInt(addJobToGroupPointsInput.value) || 5 : 5;
         const btn = addJobToGroupForm.querySelector('button[type="submit"]');
         btn.disabled = true; btn.textContent = 'Salvataggio...';
         try {
             const res = await fetch(`${API_URL}/saved-jobs`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ description: desc, groupId: addingJobToGroupId })
+                body: JSON.stringify({ description: desc, groupId: addingJobToGroupId, points })
             });
             if (res.ok) {
                 await fetchSavedJobs();
                 showToast('Lavoro aggiunto al gruppo!', 'success');
                 addJobToGroupModal.classList.add('hidden');
+                addJobToGroupPointsInput.value = '5';
             } else throw new Error();
         } catch { showToast('Errore durante il salvataggio', 'error'); }
         finally { btn.disabled = false; btn.textContent = 'Aggiungi Lavoro'; addingJobToGroupId = null; }
@@ -758,6 +1037,134 @@ document.addEventListener('DOMContentLoaded', () => {
             else { const d = await res.json(); showToast(d.error || 'Errore', 'error'); }
         } catch { showToast('Errore', 'error'); }
         finally { addCronBtn.disabled = false; }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // ─── TODO LIST ────────────────────────────────────────────────────────────
+    // ═══════════════════════════════════════════════════════════════════════════
+    function toggleChecklistCollapse() {
+        isChecklistCollapsed = !isChecklistCollapsed;
+        if (isChecklistCollapsed) {
+            collapseChecklistIcon.classList.add('hidden');
+            expandChecklistIcon.classList.remove('hidden');
+            checklistContentWrapper.classList.add('hidden');
+        } else {
+            collapseChecklistIcon.classList.remove('hidden');
+            expandChecklistIcon.classList.add('hidden');
+            checklistContentWrapper.classList.remove('hidden');
+        }
+    }
+
+    function toggleTodoCollapse() {
+        isTodoCollapsed = !isTodoCollapsed;
+        if (isTodoCollapsed) {
+            collapseTodoIcon.classList.add('hidden');
+            expandTodoIcon.classList.remove('hidden');
+            todoContentWrapper.classList.add('hidden');
+        } else {
+            collapseTodoIcon.classList.remove('hidden');
+            expandTodoIcon.classList.add('hidden');
+            todoContentWrapper.classList.remove('hidden');
+        }
+    }
+
+    function toggleTodoLock() {
+        isTodoUnlocked = !isTodoUnlocked;
+        if (isTodoUnlocked) {
+            todoLockIcon.classList.add('hidden'); todoUnlockIcon.classList.remove('hidden'); addTodoForm.classList.remove('hidden');
+            showToast('Modifiche To Do abilitate', 'success');
+        } else {
+            todoLockIcon.classList.remove('hidden'); todoUnlockIcon.classList.add('hidden'); addTodoForm.classList.add('hidden');
+            showToast('Modifiche To Do bloccate', 'success');
+        }
+        renderTodos();
+    }
+
+    async function fetchTodos() {
+        try {
+            const res = await fetch(`${API_URL}/todos`);
+            todoData = await res.json();
+            renderTodos();
+        } catch { showToast('Errore nel caricamento dei To Do', 'error'); }
+    }
+
+    async function saveTodoItem() {
+        const description = todoInput.value.trim();
+        if (!description) return;
+        const points = Math.min(Math.max(parseInt(todoPointsInput.value) || 5, 1), 50);
+        saveTodoBtn.disabled = true;
+        try {
+            const res = await fetch(`${API_URL}/todos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description, points }) });
+            if (res.ok) { todoInput.value = ''; todoPointsInput.value = '5'; await fetchTodos(); showToast('Voce aggiunta', 'success'); }
+        } catch { showToast("Errore durante l'aggiunta", 'error'); }
+        finally { saveTodoBtn.disabled = false; }
+    }
+
+    async function submitEditTodo(e) {
+        e.preventDefault();
+        const newDesc = editTodoInput.value.trim();
+        if (!newDesc || !editingTodoId) return;
+        const points = editTodoPointsInput ? parseInt(editTodoPointsInput.value) || 5 : undefined;
+        const btn = editTodoForm.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Salvataggio...';
+        try {
+            const body = { description: newDesc };
+            if (points !== undefined) body.points = points;
+            const res = await fetch(`${API_URL}/todos/${editingTodoId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            if (res.ok) { await fetchTodos(); showToast('Voce modificata', 'success'); editTodoModal.classList.add('hidden'); }
+        } catch { showToast('Errore durante la modifica', 'error'); }
+        finally { btn.disabled = false; btn.textContent = 'Salva Modifiche'; editingTodoId = null; }
+    }
+
+    async function deleteTodo(id) {
+        if (!confirm("Eliminare questa voce dalla Todo List?")) return;
+        try { const res = await fetch(`${API_URL}/todos/${id}`, { method: 'DELETE' }); if (res.ok) { fetchTodos(); showToast('Voce rimossa', 'success'); } }
+        catch { showToast('Errore durante la rimozione', 'error'); }
+    }
+
+    async function completeTodo(id) {
+        try {
+            const res = await fetch(`${API_URL}/todos/${id}/complete`, { method: 'POST' });
+            if (res.ok) {
+                const result = await res.json();
+                const todoObj = result.todo;
+                const taskRes = await fetch(`${API_URL}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: todoObj.description, points: todoObj.points, metadata: { sourceTodoObj: todoObj } }) });
+                const taskResult = await taskRes.json();
+                await fetchTodos(); await fetchTasks();
+                taskList.scrollTop = taskList.scrollHeight;
+                showToast('Completato e aggiunto ai lavori!', 'success');
+                handleGamificationResult(taskResult.gamification);
+            }
+        } catch { showToast('Errore durante il completamento', 'error'); }
+    }
+
+    function renderTodos() {
+        if (!todoUl) return;
+        todoUl.innerHTML = '';
+        if (todoCount) todoCount.textContent = `${todoData.length}`;
+        
+        // Hide form on load if locked
+        if (!isTodoUnlocked && addTodoForm) {
+            addTodoForm.classList.add('hidden');
+        }
+
+        if (todoData.length === 0) { todoUl.innerHTML = '<li class="checklist-item" style="justify-content:center;color:#8b949e;">Nessuna task da fare.</li>'; return; }
+        
+        todoData.forEach(item => {
+            const li = document.createElement('li');
+            li.className = `checklist-item`;
+            const ptsBadge = `<span class="checklist-points-badge">⭐${item.points || 5}</span>`;
+            
+            li.innerHTML = `<div class="checklist-content"><span class="checklist-desc">${item.description}</span></div><div class="task-actions">${ptsBadge}${isTodoUnlocked ? `<button class="edit-btn" title="Modifica"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg></button><button class="delete-btn" title="Rimuovi"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>` : `<button class="complete-btn" title="Completa"><svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></button>`}</div>`;
+            
+            if (isTodoUnlocked) {
+                li.querySelector('.edit-btn').addEventListener('click', () => { editingTodoId = item.id; editTodoInput.value = item.description; if (editTodoPointsInput) editTodoPointsInput.value = item.points || 5; editTodoModal.classList.remove('hidden'); });
+                li.querySelector('.delete-btn').addEventListener('click', () => deleteTodo(item.id));
+            } else {
+                li.querySelector('.complete-btn').addEventListener('click', () => completeTodo(item.id));
+            }
+            
+            todoUl.appendChild(li);
+        });
     }
 
 });

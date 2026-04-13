@@ -10,6 +10,33 @@
     <meta name="description" content="App per registrare i lavori giornalieri e inviare report email">
 </head>
 <body>
+    <div class="app-wrapper">
+    <!-- ═══ GAMIFICATION HEADER ═══ -->
+    <div id="gamificationHeader" class="gamification-header">
+        <div class="xp-section">
+            <div class="player-info">
+                <span id="playerName" class="player-name">Player</span>
+                <span id="playerLevel" class="player-level">Lv. 1</span>
+            </div>
+            <div class="xp-bar-container">
+                <div id="xpBarFill" class="xp-bar-fill" style="width: 0%;"></div>
+                <span id="xpLabel" class="xp-label">0 / 13 XP</span>
+            </div>
+        </div>
+        <div class="daily-section">
+            <div class="daily-info">
+                <span class="daily-label">⚡ Punti Oggi</span>
+                <span id="dailyScore" class="daily-score">0 / 200</span>
+                <button id="editDailyMaxBtn" class="icon-btn daily-edit-btn" title="Modifica obiettivo">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                </button>
+            </div>
+            <div class="daily-bar-container">
+                <div id="dailyBarFill" class="daily-bar-fill" style="width: 0%;"></div>
+            </div>
+        </div>
+    </div>
+
     <div class="main-layout">
 
         <!-- ═══ LEFT PANEL: Saved Jobs ═══ -->
@@ -57,6 +84,10 @@
                     <label class="checkbox-label save-job-label">
                         <input type="checkbox" id="saveJobCheckbox"> Salva Lavoro
                     </label>
+                    <div class="points-input-inline">
+                        <label for="taskPointsInput" class="points-label">⭐ Punti</label>
+                        <input type="number" id="taskPointsInput" min="1" max="50" value="5" class="points-input">
+                    </div>
                 </div>
                 <button id="addBtn">
                     <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
@@ -89,38 +120,95 @@
             </footer>
         </div>
 
-        <!-- ═══ RIGHT PANEL: Daily Checklist ═══ -->
-        <div class="glass-container right-panel checklist-panel">
-            <div class="checklist-header">
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <h2>Checklist Giornaliera</h2>
-                    <span id="checklistCount" class="badge">0/0</span>
-                </div>
-                <div class="checklist-actions">
-                    <button id="addChecklistBtn" class="icon-btn hidden" title="Aggiungi Voce">
-                        <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    </button>
-                    <button id="toggleChecklistLockBtn" class="icon-btn" title="Sblocca Modifiche">
-                        <svg id="lockIcon" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                        <svg id="unlockIcon" class="hidden" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
-                    </button>
-                </div>
-            </div>
+        <!-- ═══ RIGHT PANEL: Daily Checklist & To Do ═══ -->
+        <div class="glass-container right-panel flex-column">
             
-            <div id="addChecklistForm" class="hidden">
-                 <input type="text" id="checklistInput" placeholder="Nuova voce della checklist...">
-                 <label class="checkbox-label">
-                     <input type="checkbox" id="checklistMultiple"> Multiplo (più completamenti al giorno)
-                 </label>
-                 <div class="checklist-form-actions">
-                     <button id="saveChecklistBtn" class="primary-btn">Salva</button>
-                     <button id="cancelChecklistBtn" class="secondary-btn">Annulla</button>
-                 </div>
+            <!-- ─── CHECKLIST SECTION ─── -->
+            <div class="checklist-section">
+                <div class="checklist-header">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <h2>Checklist Giornaliera</h2>
+                        <span id="checklistCount" class="badge">0/0</span>
+                    </div>
+                    <div class="checklist-actions">
+                        <button id="toggleChecklistBtn" class="icon-btn" title="Contrai / Espandi Checklist">
+                            <svg id="collapseChecklistIcon" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path></svg>
+                            <svg id="expandChecklistIcon" class="hidden" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <button id="addChecklistBtn" class="icon-btn hidden" title="Aggiungi Voce">
+                            <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        </button>
+                        <button id="toggleChecklistLockBtn" class="icon-btn" title="Sblocca Modifiche">
+                            <svg id="lockIcon" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                            <svg id="unlockIcon" class="hidden" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="checklistContentWrapper">
+                    <div id="addChecklistForm" class="hidden">
+                         <input type="text" id="checklistInput" placeholder="Nuova voce della checklist...">
+                         <label class="checkbox-label">
+                             <input type="checkbox" id="checklistMultiple"> Multiplo (più completamenti al giorno)
+                         </label>
+                         <div class="points-input-group">
+                             <label for="checklistPointsInput" class="points-label">⭐ Punti</label>
+                             <input type="number" id="checklistPointsInput" min="1" max="50" value="5" class="points-input">
+                         </div>
+                         <div class="checklist-form-actions">
+                             <button id="saveChecklistBtn" class="primary-btn">Salva</button>
+                             <button id="cancelChecklistBtn" class="secondary-btn">Annulla</button>
+                         </div>
+                    </div>
+
+                    <ul id="checklistUl">
+                        <!-- Checklist items injected dynamically -->
+                    </ul>
+                </div>
             </div>
 
-            <ul id="checklistUl">
-                <!-- Checklist items injected dynamically -->
-            </ul>
+            <hr class="divider">
+
+            <!-- ─── TODO SECTION ─── -->
+            <div class="todo-section">
+                <div class="checklist-header">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <h2>To Do List</h2>
+                        <span id="todoCount" class="badge">0</span>
+                    </div>
+                    <div class="checklist-actions">
+                        <button id="toggleTodoBtn" class="icon-btn" title="Contrai / Espandi To Do">
+                            <svg id="collapseTodoIcon" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path></svg>
+                            <svg id="expandTodoIcon" class="hidden" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </button>
+                        <button id="toggleTodoLockBtn" class="icon-btn" title="Sblocca Modifiche">
+                            <svg id="todoLockIcon" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                            <svg id="todoUnlockIcon" class="hidden" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"></path></svg>
+                        </button>
+                    </div>
+                </div>
+                <div id="todoContentWrapper">
+                    <div id="todoSearchWrapper" style="margin-bottom: 1rem;">
+                        <input type="text" id="todoSearchInput" placeholder="🔍 Cerca To-do..." style="width: 100%; background: rgba(13, 17, 23, 0.5); border: 1px solid var(--glass-border); color: var(--text-color); padding: 0.5rem 1rem; border-radius: 20px; font-family: 'Inter', sans-serif; font-size: 0.9rem;">
+                    </div>
+                    <div id="addTodoForm" class="hidden" style="margin-bottom: 1rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 1rem;">
+                         <input type="text" id="todoInput" placeholder="Aggiungi una nuova task da fare..." style="width: 100%; background: rgba(13, 17, 23, 0.5); border: 1px solid var(--glass-border); color: var(--text-color); padding: 0.75rem; border-radius: 8px; margin-bottom: 0.75rem; font-family: 'Inter', sans-serif;">
+                         <div style="display: flex; justify-content: space-between; align-items: center;">
+                             <div class="points-input-inline" style="display: flex; align-items: center; gap: 0.5rem;">
+                                 <label for="todoPointsInput" class="points-label">⭐ Punti</label>
+                                 <input type="number" id="todoPointsInput" min="1" max="50" value="5" class="points-input" style="width: 60px;">
+                             </div>
+                             <button id="saveTodoBtn" class="primary-btn" style="padding: 0.5rem 1rem; font-size: 0.9rem; width: auto; border-radius: 8px;">
+                                 Aggiungi
+                             </button>
+                         </div>
+                    </div>
+                    <ul id="todoUl">
+                        <!-- Todo items injected dynamically -->
+                    </ul>
+                </div>
+            </div>
+
         </div>
     </div>
 
@@ -166,6 +254,10 @@
                     <div class="form-group">
                         <label for="senderNameInput">Nome Mittente</label>
                         <input type="text" id="senderNameInput" name="SENDER_NAME" placeholder="Il Mio Nome">
+                    </div>
+                    <div class="form-group">
+                        <label for="playerNameInput">🎮 Nome Giocatore (Gamification)</label>
+                        <input type="text" id="playerNameInput" placeholder="Il Tuo Nome">
                     </div>
                     <div class="form-group">
                         <label>Email Destinatari</label>
@@ -227,6 +319,10 @@
                         <label for="editTaskInput">Descrizione</label>
                         <textarea id="editTaskInput" rows="3" required></textarea>
                     </div>
+                    <div class="form-group">
+                        <label for="editTaskPointsInput">⭐ Punti</label>
+                        <input type="number" id="editTaskPointsInput" min="1" max="50" value="5" class="points-input">
+                    </div>
                     <button type="submit" class="primary-btn save-btn">Salva Modifiche</button>
                 </form>
             </div>
@@ -252,6 +348,35 @@
                         <label class="checkbox-label">
                             <input type="checkbox" id="editChecklistMultiple"> Multiplo (più completamenti al giorno)
                         </label>
+                    </div>
+                    <div class="form-group">
+                        <label for="editChecklistPointsInput">⭐ Punti</label>
+                        <input type="number" id="editChecklistPointsInput" min="1" max="50" value="5" class="points-input">
+                    </div>
+                    <button type="submit" class="primary-btn save-btn" style="margin-top: 1.5rem;">Salva Modifiche</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Todo Modal -->
+    <div id="editTodoModal" class="modal hidden">
+        <div class="modal-content glass-container" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2>Modifica To Do Task</h2>
+                <button id="closeEditTodoBtn" class="icon-btn close-btn">
+                    <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="editTodoForm">
+                    <div class="form-group">
+                        <label for="editTodoInput">Descrizione Task</label>
+                        <input type="text" id="editTodoInput" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="editTodoPointsInput">⭐ Punti</label>
+                        <input type="number" id="editTodoPointsInput" min="1" max="50" value="5" class="points-input">
                     </div>
                     <button type="submit" class="primary-btn save-btn" style="margin-top: 1.5rem;">Salva Modifiche</button>
                 </form>
@@ -328,6 +453,10 @@
                         <label for="editSavedJobInput">Descrizione</label>
                         <textarea id="editSavedJobInput" rows="3" required></textarea>
                     </div>
+                    <div class="form-group">
+                        <label for="editSavedJobPointsInput">⭐ Punti</label>
+                        <input type="number" id="editSavedJobPointsInput" min="1" max="50" value="5" class="points-input">
+                    </div>
                     <p class="cascade-warning">⚠️ La modifica aggiornerà anche i task di oggi con la stessa descrizione.</p>
                     <button type="submit" class="primary-btn save-btn">Salva Modifiche</button>
                 </form>
@@ -398,6 +527,10 @@
                         <label for="addJobToGroupInput">Descrizione del lavoro</label>
                         <textarea id="addJobToGroupInput" rows="3" placeholder="Descrivi il lavoro da salvare..." required></textarea>
                     </div>
+                    <div class="form-group">
+                        <label for="addJobToGroupPointsInput">⭐ Punti</label>
+                        <input type="number" id="addJobToGroupPointsInput" min="1" max="50" value="5" class="points-input">
+                    </div>
                     <button type="submit" class="primary-btn save-btn">
                         <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         Aggiungi Lavoro
@@ -410,6 +543,12 @@
     <!-- Notification Toast -->
     <div id="toast" class="toast hidden"></div>
 
+    <!-- Confetti Canvas -->
+    <canvas id="confettiCanvas"></canvas>
+
+    <!-- Settings Player Name (loaded in modal via settingsForm) -->
+
     <script src="script.js"></script>
+    </div><!-- /.app-wrapper -->
 </body>
 </html>
